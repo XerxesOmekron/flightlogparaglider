@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flugbuch</title>
+<meta name="theme-color" content="#0b4f8a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+/* VOICE: nüchternes Werkzeug für unterwegs, schnell und robust
+   IDEA: ein Flugbuch-Heft, das in die Jackentasche passt
+   PICTURE: das Eingabeformular selbst, oben, sofort benutzbar
+   COLOUR+TYPE: Himmelblau als Kopf, Schirm-Orange als Akzent, Systemschrift
+   LAYOUT: eine Spalte, große Felder, Tab-Leiste unten für den Daumen */
+:root{color-scheme:light dark;
+--bg:light-dark(#eef3f8,#0f141a);--card:light-dark(#ffffff,#18202a);--ink:light-dark(#14202c,#e6edf3);
+--mut:light-dark(#5c6b7a,#93a1af);--line:light-dark(#d3dde7,#2a3644);--acc:light-dark(#0b4f8a,#5aa8f0);
+--hot:light-dark(#e8590c,#ff8a3d);--dng:light-dark(#c62828,#ef6b6b);--field:light-dark(#f7fafc,#121a22)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+header{position:sticky;top:0;z-index:5;background:#0b4f8a;color:#fff;padding:10px 16px;display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+header h1{font-size:19px;margin:0;font-weight:700}
+header span{font-size:14px;opacity:.9;white-space:nowrap}
+main{max-width:640px;margin:0 auto;padding:12px 12px 96px}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:5;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;border:0;background:none;color:var(--mut);font:inherit;font-size:14px;padding:12px 0 14px;min-height:56px}
+nav button.on{color:var(--acc);font-weight:700;box-shadow:inset 0 3px 0 var(--acc)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+h2{font-size:18px;margin:0 0 4px}
+h3{font-size:14px;color:var(--mut);margin:18px 4px 6px;font-weight:600}
+label{display:block;font-size:13px;color:var(--mut);margin:12px 0 4px}
+input,select,textarea{width:100%;font:inherit;font-size:17px;padding:10px;min-height:48px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--ink)}
+textarea{min-height:76px;resize:vertical}
+input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.row{display:flex;gap:10px}.row>*{flex:1}
+.wb{display:flex;gap:6px}.wb input{flex:1}
+.btn{display:block;width:100%;border:0;border-radius:10px;background:var(--acc);color:#fff;font:inherit;font-weight:700;padding:12px 16px;min-height:52px;margin-top:12px}
+.btn.sec{background:transparent;color:var(--acc);border:1.5px solid var(--acc)}
+.btn.dng{background:var(--dng)}
+.mini{width:auto;flex:none;margin:0;min-height:48px;padding:0 14px;font-size:15px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:1.5px solid var(--line);background:var(--field);color:var(--ink);border-radius:22px;padding:9px 15px;min-height:44px;font:inherit;font-size:15px}
+.chip.on{background:var(--hot);border-color:var(--hot);color:#fff;font-weight:600}
+.calc{font-size:14px;color:var(--mut);margin-top:6px}
+.calc b{color:var(--ink)}
+details summary{padding:14px 0 4px;color:var(--acc);font-weight:700;cursor:pointer}
+.item{display:flex;justify-content:space-between;gap:12px;padding:12px 4px;border-bottom:1px solid var(--line);cursor:pointer}
+.item:last-child{border-bottom:0}
+.item .t{font-weight:600}.item .s{font-size:13px;color:var(--mut)}
+.item .r{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums}
+th,td{padding:8px 5px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child{text-align:left;white-space:normal}
+th{font-size:13px;color:var(--mut);font-weight:600}
+tr.sum td{font-weight:700;border-bottom:0}
+.scroll{overflow-x:auto}
+.hint{font-size:14px;color:var(--mut);margin:6px 0 0}
+.warn{background:light-dark(#fff3e0,#3a2a12);border:1px solid var(--hot);border-radius:10px;padding:10px 12px;font-size:14px;margin-bottom:12px}
+.empty{text-align:center;color:var(--mut);padding:28px 10px}
+#toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:#1d2733;color:#fff;padding:10px 18px;border-radius:22px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9;max-width:90%;text-align:center}
+#toast.show{opacity:1}
+#out{font-size:13px;min-height:120px;font-family:ui-monospace,monospace}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){#toast{transition:none}}
+</style>
+</head>
+<body>
+<header><h1>Flugbuch</h1><span id="hdr"></span></header>
+<main>
+
+<section id="v-neu">
+  <div class="card">
+    <h2 id="ftitle">Neuer Flug</h2>
+    <div class="row">
+      <div><label for="f-datum">Datum</label><input type="date" id="f-datum"></div>
+    </div>
+    <label for="f-gebiet">Fluggebiet / Startort</label>
+    <input id="f-gebiet" list="dl-gebiet" autocomplete="off" enterkeyhint="next"><datalist id="dl-gebiet"></datalist>
+    <label for="f-startplatz">Startplatz</label>
+    <input id="f-startplatz" list="dl-startplatz" autocomplete="off"><datalist id="dl-startplatz"></datalist>
+    <div class="row">
+      <div><label for="f-starthoehe">Starthöhe (m)</label><input id="f-starthoehe" inputmode="numeric" autocomplete="off"></div>
+      <div><label for="f-landeplatz">Landeplatz</label><input id="f-landeplatz" list="dl-landeplatz" autocomplete="off"><datalist id="dl-landeplatz"></datalist></div>
+    </div>
+    <label for="f-start">Startzeit</label>
+    <div class="wb"><input type="time" id="f-start"><button class="btn sec mini" type="button" data-now="f-start">Jetzt</button></div>
+    <label for="f-landung">Landezeit</label>
+    <div class="wb"><input type="time" id="f-landung"><button class="btn sec mini" type="button" data-now="f-landung">Jetzt</button></div>
+    <label for="f-dauer">Flugdauer (h:mm)</label>
+    <input type="time" id="f-dauer">
+    <p class="hint">Zwei der drei Zeitfelder genügen, das dritte rechnet sich aus.</p>
+    <label>Flugart</label><div class="chips" id="c-flugart"></div>
+    <label>Schirm</label><div class="chips" id="c-schirm"></div>
+    <label for="f-bemerkung">Bemerkungen</label>
+    <textarea id="f-bemerkung"></textarea>
+    <details id="more">
+      <summary>Weitere Angaben (Strecke, Höhe, Wetter, Link)</summary>
+      <div class="row">
+        <div><label for="f-entfernung">Max. Entfernung vom Start (km)</label><input id="f-entfernung" inputmode="decimal" autocomplete="off"></div>
+        <div><label for="f-strecke">Geflogene Strecke (km)</label><input id="f-strecke" inputmode="decimal" autocomplete="off"></div>
+      </div>
+      <label for="f-maxhoehe">Max. Höhe (m)</label>
+      <input id="f-maxhoehe" inputmode="numeric" autocomplete="off">
+      <div class="calc" id="gain"></div>
+      <label for="f-wetter">Wind / Wetter</label><input id="f-wetter" autocomplete="off">
+      <label for="f-link">Tracklog / Link</label><input id="f-link" type="url" inputmode="url" autocomplete="off">
+    </details>
+    <button class="btn" id="b-save" type="button">Speichern</button>
+    <div id="editbtns" hidden>
+      <button class="btn dng" id="b-del" type="button">Flug löschen</button>
+      <button class="btn sec" id="b-cancel" type="button">Abbrechen</button>
+    </div>
+    <button class="btn sec" id="b-clear" type="button">Formular leeren</button>
+  </div>
+</section>
+
+<section id="v-liste" hidden>
+  <input id="q" type="search" placeholder="Suchen (Ort, Flugart, Bemerkung …)" autocomplete="off">
+  <div id="list"></div>
+</section>
+
+<section id="v-stat" hidden><div id="stats"></div></section>
+
+<section id="v-daten" hidden>
+  <div id="bkwarn" class="warn" hidden></div>
+  <div class="card">
+    <h2>Sichern und abgleichen</h2>
+    <p class="hint" id="info"></p>
+    <button class="btn" id="b-backup" type="button">Backup-Datei erstellen / teilen</button>
+    <p class="hint">Am Handy über „Teilen“ direkt in OneDrive ablegen. Am PC die Datei unten wieder laden, dann sind beide Geräte gleich.</p>
+    <label for="i-backup" class="btn sec" style="text-align:center;line-height:28px">Backup-Datei laden und zusammenführen</label>
+    <input type="file" id="i-backup" accept=".json,application/json,text/plain" hidden>
+  </div>
+  <div class="card">
+    <h2>Excel</h2>
+    <label for="exp-year">Jahr</label><select id="exp-year"></select>
+    <button class="btn" id="b-csv" type="button">CSV-Datei für Excel erstellen</button>
+    <button class="btn sec" id="b-copy" type="button">Für Excel kopieren (zum Einfügen in Spalte B)</button>
+    <p class="hint">Gleiche Spalten wie im Flugbuch, von „Datum“ bis „Bemerkungen“. Beim Einfügen ab Zelle B werden Flugdauer und Höhengewinn als Werte statt als Formeln eingetragen.</p>
+  </div>
+  <div class="card">
+    <h2>Import aus Tracking-App</h2>
+    <label for="i-track" class="btn sec" style="text-align:center;line-height:28px">CSV-Export einlesen</label>
+    <input type="file" id="i-track" accept=".csv,text/csv,text/plain" hidden>
+    <p class="hint">Format wie die Datei „export.csv“ (Location, Date, Wing, Duration …). Schon importierte Flüge werden übersprungen.</p>
+  </div>
+  <div class="card">
+    <h2>Auswahllisten</h2>
+    <label for="l-flugart">Flugarten (eine pro Zeile)</label><textarea id="l-flugart" rows="6"></textarea>
+    <label for="l-schirm">Schirme (einer pro Zeile)</label><textarea id="l-schirm" rows="3"></textarea>
+    <button class="btn sec" id="b-lists" type="button">Listen speichern</button>
+  </div>
+  <div class="card" id="outcard" hidden>
+    <h2 id="outtitle">Text</h2>
+    <p class="hint" id="outhint"></p>
+    <textarea id="out"></textarea>
+    <button class="btn sec" id="b-outcopy" type="button">In Zwischenablage kopieren</button>
+    <button class="btn" id="b-outimport" type="button" hidden>Eingefügtes Backup übernehmen</button>
+  </div>
+  <div class="card">
+    <h2>Notfall</h2>
+    <button class="btn sec" id="b-paste" type="button">Backup als Text einfügen</button>
+    <button class="btn dng" id="b-wipe" type="button">Alle Daten auf diesem Gerät löschen</button>
+  </div>
+</section>
+
+</main>
+<nav>
+  <button type="button" data-v="neu" class="on">Neu</button>
+  <button type="button" data-v="liste">Flüge</button>
+  <button type="button" data-v="stat">Statistik</button>
+  <button type="button" data-v="daten">Daten</button>
+</nav>
+<div id="toast" role="status"></div>
+
+<script>
+{
+const KEY='flugbuch.v1';
+const DEF_LISTS={flugart:['XC','Abgleiter','HF','HFXC','Soaring','Sicherheitstraining'],schirm:['Skywalk Arak Air2 95+','Flare Moustache 1 18']};
+const TXT=['datum','gebiet','startplatz','landeplatz','start','landung','wetter','link','bemerkung'];
+const NUM=['starthoehe','entfernung','strecke','maxhoehe'];
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+
+let db=load(), editId=null, sel={flugart:'',schirm:''};
+
+function load(){
+  try{const s=localStorage.getItem(KEY);if(s){const d=JSON.parse(s);d.flights=d.flights||[];d.lists=d.lists||structuredClone(DEF_LISTS);return d}}catch(e){}
+  return {flights:[],lists:structuredClone(DEF_LISTS),lastBackup:null,changed:null};
+}
+function persist(changed=true){
+  if(changed){db.changed=Date.now();if(!db.dirtySince)db.dirtySince=db.changed}
+  try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){toast('Achtung: Speichern im Browser nicht möglich!')}
+  renderHeader();
+}
+const live=()=>db.flights.filter(f=>!f.deleted);
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+
+/* Zeit/Zahl-Helfer */
+function toMin(t){if(!t)return null;const p=String(t).split(':').map(Number);return isNaN(p[0])?null:p[0]*60+(p[1]||0)}
+function hhmm(m){m=((Math.round(m)%1440)+1440)%1440;return pad(Math.floor(m/60))+':'+pad(m%60)}
+function hm(m){if(m==null||isNaN(m))return'';m=Math.round(m);return Math.floor(m/60)+':'+pad(m%60)}
+function dur(f){const a=toMin(f.start),b=toMin(f.landung);if(a!=null&&b!=null)return(b-a+1440)%1440;return f.dauer??null}
+function num(v){if(v==null||v==='')return null;const n=parseFloat(String(v).replace(',','.'));return isNaN(n)?null:n}
+const de=n=>n==null?'':String(n).replace('.',',');
+const gain=f=>f.starthoehe!=null&&f.maxhoehe!=null?Math.round(f.maxhoehe-f.starthoehe):null;
+function dDE(iso){if(!iso)return'';const[y,m,d]=iso.split('-');return d+'.'+m+'.'+y}
+function today(){const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
+function nowHM(){const d=new Date();return pad(d.getHours())+':'+pad(d.getMinutes())}
+const byDesc=(a,b)=>((b.datum||'')+(b.start||'')).localeCompare((a.datum||'')+(a.start||''));
+const norm=s=>String(s||'').toLowerCase().replace(/[^a-z0-9äöüß+]/g,'');
+
+let tt;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),2600)}
+
+/* Navigation */
+function show(v){
+  document.querySelectorAll('main>section').forEach(s=>s.hidden=s.id!=='v-'+v);
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
+  if(v==='liste')renderList();if(v==='stat')renderStats();if(v==='daten')renderData();
+  window.scrollTo(0,0);
+}
+document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>show(b.dataset.v)));
+
+function renderHeader(){const l=live();const t=l.reduce((s,f)=>s+(dur(f)||0),0);$('#hdr').textContent=l.length+' Flüge · '+hm(t)+' h'}
+
+/* Formular */
+function chips(kind){
+  const list=[...db.lists[kind]];if(sel[kind]&&!list.includes(sel[kind]))list.push(sel[kind]);
+  $('#c-'+kind).innerHTML=list.map(v=>`<button type="button" class="chip${v===sel[kind]?' on':''}" data-v="${esc(v)}">${esc(v)}</button>`).join('');
+}
+['flugart','schirm'].forEach(k=>$('#c-'+k).addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;sel[k]=sel[k]===b.dataset.v?'':b.dataset.v;chips(k)}));
+
+function datalists(){
+  const uniq=a=>[...new Set(a.filter(Boolean))].sort((x,y)=>x.localeCompare(y,'de'));
+  const l=live(),g=$('#f-gebiet').value.trim();const here=g?l.filter(f=>f.gebiet===g):l;
+  $('#dl-gebiet').innerHTML=uniq(l.map(f=>f.gebiet)).map(v=>`<option value="${esc(v)}">`).join('');
+  $('#dl-startplatz').innerHTML=uniq(here.map(f=>f.startplatz)).map(v=>`<option value="${esc(v)}">`).join('');
+  $('#dl-landeplatz').innerHTML=uniq(here.map(f=>f.landeplatz)).map(v=>`<option value="${esc(v)}">`).join('');
+}
+$('#f-gebiet').addEventListener('change',()=>{
+  const g=$('#f-gebiet').value.trim();datalists();if(!g)return;
+  const last=live().filter(f=>f.gebiet===g).sort(byDesc)[0];if(!last)return;
+  ['startplatz','starthoehe','landeplatz'].forEach(k=>{const el=$('#f-'+k);if(!el.value&&last[k]!=null)el.value=last[k]});
+  calcGain();
+});
+$('#f-startplatz').addEventListener('change',()=>{
+  const sp=$('#f-startplatz').value.trim();if(!sp)return;
+  const last=live().filter(f=>f.startplatz===sp).sort(byDesc)[0];
+  if(last&&!$('#f-starthoehe').value&&last.starthoehe!=null){$('#f-starthoehe').value=last.starthoehe;calcGain()}
+});
+
+function syncTimes(src){
+  const s=toMin($('#f-start').value),l=toMin($('#f-landung').value),d=toMin($('#f-dauer').value);
+  if(src==='dauer'){if(s!=null&&d!=null)$('#f-landung').value=hhmm(s+d);else if(l!=null&&d!=null)$('#f-start').value=hhmm(l-d)}
+  else if(s!=null&&l!=null)$('#f-dauer').value=hhmm(l-s);
+  else if(src==='start'&&s!=null&&d!=null)$('#f-landung').value=hhmm(s+d);
+  else if(src==='landung'&&l!=null&&d!=null)$('#f-start').value=hhmm(l-d);
+}
+$('#f-start').addEventListener('change',()=>syncTimes('start'));
+$('#f-landung').addEventListener('change',()=>syncTimes('landung'));
+$('#f-dauer').addEventListener('change',()=>syncTimes('dauer'));
+document.querySelectorAll('[data-now]').forEach(b=>b.addEventListener('click',()=>{const id=b.dataset.now;$('#'+id).value=nowHM();syncTimes(id.slice(2))}));
+
+function calcGain(){const g=gain({starthoehe:num($('#f-starthoehe').value),maxhoehe:num($('#f-maxhoehe').value)});$('#gain').innerHTML=g==null?'':'Höhengewinn über Start: <b>'+g+' m</b>'}
+$('#f-starthoehe').addEventListener('input',calcGain);$('#f-maxhoehe').addEventListener('input',calcGain);
+
+function readForm(){
+  const f={};TXT.forEach(k=>f[k]=$('#f-'+k).value.trim());NUM.forEach(k=>f[k]=num($('#f-'+k).value));
+  f.dauer=toMin($('#f-dauer').value);f.flugart=sel.flugart;f.schirm=sel.schirm;return f;
+}
+function fillForm(f){
+  TXT.forEach(k=>$('#f-'+k).value=f[k]??'');NUM.forEach(k=>$('#f-'+k).value=f[k]==null?'':de(f[k]));
+  const d=dur(f);$('#f-dauer').value=d==null?'':hhmm(d);
+  sel.flugart=f.flugart||'';sel.schirm=f.schirm||'';chips('flugart');chips('schirm');calcGain();datalists();
+  $('#more').open=!!(f.entfernung!=null||f.strecke!=null||f.maxhoehe!=null||f.wetter||f.link);
+}
+function resetForm(keepSite){
+  const keep=keepSite?readForm():null;
+  fillForm({datum:today(),schirm:db.lastSchirm||db.lists.schirm[0]||''});
+  if(keep){['datum','gebiet','startplatz','starthoehe','landeplatz','wetter'].forEach(k=>$('#f-'+k).value=keep[k]==null?'':de(keep[k]));sel.flugart=keep.flugart;sel.schirm=keep.schirm;chips('flugart');chips('schirm');datalists()}
+  editId=null;$('#ftitle').textContent='Neuer Flug';$('#editbtns').hidden=true;$('#b-clear').hidden=false;$('#more').open=false;
+}
+$('#b-save').addEventListener('click',()=>{
+  const f=readForm();
+  if(!f.datum||!f.gebiet){toast('Bitte Datum und Fluggebiet angeben');return}
+  if(f.start&&f.landung)f.dauer=dur(f);
+  const now=Date.now();
+  if(editId){const i=db.flights.findIndex(x=>x.id===editId);db.flights[i]={...db.flights[i],...f,updated:now};}
+  else db.flights.push({id:uid(),...f,created:now,updated:now});
+  if(f.schirm)db.lastSchirm=f.schirm;
+  persist();
+  const wasEdit=!!editId;
+  toast(wasEdit?'Änderung gespeichert':'Flug gespeichert');
+  if(wasEdit){resetForm(false);show('liste')}else{resetForm(true);window.scrollTo(0,0)}
+});
+$('#b-clear').addEventListener('click',()=>resetForm(false));
+$('#b-cancel').addEventListener('click',()=>{resetForm(false);show('liste')});
+function twoStep(btn,label,fn){
+  let armed=false,t;const orig=btn.textContent;
+  btn.addEventListener('click',()=>{if(!armed){armed=true;btn.textContent=label;t=setTimeout(()=>{armed=false;btn.textContent=orig},4000);return}
+    clearTimeout(t);armed=false;btn.textContent=orig;fn()});
+}
+twoStep($('#b-del'),'Wirklich löschen? Nochmal tippen',()=>{
+  const f=db.flights.find(x=>x.id===editId);if(f){for(const k of Object.keys(f))if(!['id','created'].includes(k))delete f[k];f.deleted=true;f.updated=Date.now()}
+  persist();toast('Flug gelöscht');resetForm(false);show('liste');
+});
+function edit(id){
+  const f=db.flights.find(x=>x.id===id);if(!f)return;show('neu');fillForm(f);editId=id;
+  $('#ftitle').textContent='Flug bearbeiten';$('#editbtns').hidden=false;$('#b-clear').hidden=true;
+}
+
+/* Liste */
+$('#q').addEventListener('input',renderList);
+function renderList(){
+  const q=$('#q').value.trim().toLowerCase();
+  const fl=live().filter(f=>!q||[f.gebiet,f.startplatz,f.landeplatz,f.flugart,f.schirm,f.bemerkung,f.wetter,dDE(f.datum)].join(' ').toLowerCase().includes(q)).sort(byDesc);
+  if(!fl.length){$('#list').innerHTML=`<div class="empty">${live().length?'Keine Treffer.':'Noch keine Flüge. Lege unter „Neu“ den ersten an oder importiere unter „Daten“.'}</div>`;return}
+  const years={};fl.forEach(f=>(years[(f.datum||'').slice(0,4)]??=[]).push(f));
+  $('#list').innerHTML=Object.keys(years).sort().reverse().map(y=>{
+    const a=years[y],t=a.reduce((s,f)=>s+(dur(f)||0),0);
+    return `<h3>${esc(y)} · ${a.length} Flüge · ${hm(t)} h</h3><div class="card" style="padding:4px 10px">`+a.map(f=>{
+      const d=dur(f);const sub=[f.startplatz,f.flugart,f.bemerkung].filter(Boolean).join(' · ');
+      return `<div class="item" data-id="${esc(f.id)}"><div><div class="t">${esc(dDE(f.datum))} · ${esc(f.gebiet)}</div><div class="s">${esc(sub)}</div></div>
+      <div class="r"><div class="t">${d==null?'–':hm(d)+' h'}</div><div class="s">${f.strecke!=null?esc(de(f.strecke))+' km':''}</div></div></div>`}).join('')+'</div>';
+  }).join('');
+}
+$('#list').addEventListener('click',e=>{const it=e.target.closest('.item');if(it)edit(it.dataset.id)});
+
+/* Statistik */
+function agg(a){return{n:a.length,t:a.reduce((s,f)=>s+(dur(f)||0),0),km:a.reduce((s,f)=>s+(f.strecke||0),0),
+  ent:Math.max(0,...a.map(f=>f.entfernung||0)),h:Math.max(0,...a.map(f=>f.maxhoehe||0))}}
+const km=v=>v?de(Math.round(v*10)/10):'–';
+function renderStats(){
+  const l=live();if(!l.length){$('#stats').innerHTML='<div class="empty">Noch keine Flüge.</div>';return}
+  const group=key=>{const g={};l.forEach(f=>(g[key(f)||'(ohne)']??=[]).push(f));return g};
+  const yrs=group(f=>(f.datum||'').slice(0,4)),all=agg(l);
+  let h=`<div class="card"><h2>Nach Jahr</h2><div class="scroll"><table><thead><tr><th>Jahr</th><th>Flüge</th><th>Zeit</th><th>km</th><th>Höhe max.</th></tr></thead><tbody>`;
+  h+=Object.keys(yrs).sort().map(y=>{const a=agg(yrs[y]);return `<tr><td>${esc(y)}</td><td>${a.n}</td><td>${hm(a.t)}</td><td>${km(a.km)}</td><td>${a.h?a.h+' m':'–'}</td></tr>`}).join('');
+  h+=`<tr class="sum"><td>Gesamt</td><td>${all.n}</td><td>${hm(all.t)}</td><td>${km(all.km)}</td><td>${all.h?all.h+' m':'–'}</td></tr></tbody></table></div></div>`;
+  const fa=group(f=>f.flugart);
+  h+=`<div class="card"><h2>Nach Flugart</h2><div class="scroll"><table><thead><tr><th>Flugart</th><th>Flüge</th><th>Zeit</th><th>Entf. max.</th></tr></thead><tbody>`+
+    Object.keys(fa).sort((a,b)=>fa[b].length-fa[a].length).map(k=>{const a=agg(fa[k]);return `<tr><td>${esc(k)}</td><td>${a.n}</td><td>${hm(a.t)}</td><td>${a.ent?km(a.ent)+' km':'–'}</td></tr>`}).join('')+'</tbody></table></div></div>';
+  const ge=group(f=>f.gebiet);
+  h+=`<div class="card"><h2>Nach Fluggebiet</h2><div class="scroll"><table><thead><tr><th>Gebiet</th><th>Flüge</th><th>Zeit</th></tr></thead><tbody>`+
+    Object.keys(ge).sort((a,b)=>ge[b].length-ge[a].length||a.localeCompare(b,'de')).map(k=>{const a=agg(ge[k]);return `<tr><td>${esc(k)}</td><td>${a.n}</td><td>${hm(a.t)}</td></tr>`}).join('')+'</tbody></table></div></div>';
+  $('#stats').innerHTML=h;
+}
+
+/* Daten: Ausgabe, Backup, Abgleich */
+function output(title,hint,text,importMode){
+  $('#outcard').hidden=false;$('#outtitle').textContent=title;$('#outhint').textContent=hint;$('#out').value=text;
+  $('#b-outimport').hidden=!importMode;$('#b-outcopy').hidden=!!importMode;$('#outcard').scrollIntoView({behavior:'smooth'});
+}
+async function deliver(text,name,mime,title){
+  const file=new File([text],name,{type:mime});
+  try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:name});return true}}catch(e){if(e.name==='AbortError')return false}
+  try{const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;document.body.appendChild(a);a.click();
+    setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)}catch(e){}
+  output(title,'Falls kein Download startet: Text kopieren und als Datei „'+name+'“ speichern.',text,false);
+  return true;
+}
+$('#b-backup').addEventListener('click',async()=>{
+  const name='flugbuch-backup-'+today()+'.json';
+  const text=JSON.stringify({app:'flugbuch',version:1,exported:new Date().toISOString(),flights:db.flights,lists:db.lists});
+  if(await deliver(text,name,'application/json','Backup')){db.lastBackup=Date.now();db.dirtySince=null;persist(false);renderData()}
+});
+function merge(inc){
+  if(!inc||!Array.isArray(inc.flights))throw new Error('Keine Flugbuch-Datei');
+  let n=0,u=0;const map=new Map(db.flights.map(f=>[f.id,f]));
+  for(const f of inc.flights){if(!f||!f.id)continue;const cur=map.get(f.id);
+    if(!cur){map.set(f.id,f);if(!f.deleted)n++}else if((f.updated||0)>(cur.updated||0)){map.set(f.id,f);u++}}
+  db.flights=[...map.values()];
+  if(inc.lists)for(const k of ['flugart','schirm'])for(const v of inc.lists[k]||[])if(!db.lists[k].includes(v))db.lists[k].push(v);
+  persist();return {n,u};
+}
+function importBackupText(t){
+  try{const r=merge(JSON.parse(t));toast(`${r.n} neue, ${r.u} geänderte Flüge übernommen`);renderData()}catch(e){toast('Datei nicht lesbar: '+e.message)}
+}
+$('#i-backup').addEventListener('change',async e=>{const f=e.target.files[0];if(f)importBackupText(await f.text());e.target.value=''});
+$('#b-paste').addEventListener('click',()=>output('Backup einfügen','Inhalt einer Backup-Datei hier einfügen, dann übernehmen.','',true));
+$('#b-outimport').addEventListener('click',()=>{importBackupText($('#out').value);});
+$('#b-outcopy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('#out').value);toast('Kopiert')}catch(e){$('#out').select();toast('Bitte manuell kopieren')}});
+
+/* Excel */
+const HEAD=['Datum','Fluggebiet / Startort','Startplatz','Starthöhe (m)','Landeplatz','Startzeit','Landezeit','Flugdauer (h:mm)','Flugart','Max. Entfernung vom Start (km)','Geflogene Strecke (km)','Max. Höhe (m)','Höhengewinn über Start (m)','Schirm','Wind / Wetter','Tracklog / Link','Bemerkungen'];
+function rowsFor(y){return live().filter(f=>!y||(f.datum||'').startsWith(y)).sort((a,b)=>byDesc(b,a)).map(f=>[
+  dDE(f.datum),f.gebiet,f.startplatz,de(f.starthoehe),f.landeplatz,f.start,f.landung,hm(dur(f)),f.flugart,de(f.entfernung),de(f.strecke),de(f.maxhoehe),de(gain(f)),f.schirm,f.wetter,f.link,f.bemerkung].map(v=>v??''))}
+$('#b-csv').addEventListener('click',()=>{
+  const y=$('#exp-year').value,q=v=>/[;"\n\r]/.test(v)?'"'+String(v).replace(/"/g,'""')+'"':v;
+  const text='﻿'+[HEAD,...rowsFor(y)].map(r=>r.map(q).join(';')).join('\r\n');
+  deliver(text,'flugbuch-'+(y||'alle')+'.csv','text/csv','CSV für Excel');
+});
+$('#b-copy').addEventListener('click',async()=>{
+  const text=rowsFor($('#exp-year').value).map(r=>r.map(v=>String(v).replace(/[\t\r\n]+/g,' ')).join('\t')).join('\n');
+  try{await navigator.clipboard.writeText(text);toast('Kopiert – in Excel in Spalte B der ersten freien Zeile einfügen')}
+  catch(e){output('Für Excel','Text markieren, kopieren und in Excel in Spalte B einfügen.',text,false)}
+});
+
+/* Import Tracking-CSV */
+function parseCSV(t){
+  const first=t.split(/\r?\n/)[0],d=(first.match(/;/g)||[]).length>(first.match(/,/g)||[]).length?';':',';
+  const rows=[];let row=[],f='',q=false;
+  for(let i=0;i<t.length;i++){const c=t[i];
+    if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
+    else if(c==='"')q=true;else if(c===d){row.push(f);f=''}
+    else if(c==='\n'||c==='\r'){if(c==='\r'&&t[i+1]==='\n')i++;row.push(f);f='';if(row.some(x=>x!==''))rows.push(row);row=[]}
+    else f+=c}
+  row.push(f);if(row.some(x=>x!==''))rows.push(row);return rows;
+}
+const MON={january:1,february:2,march:3,april:4,may:5,june:6,july:7,august:8,september:9,october:10,november:11,december:12,januar:1,februar:2,'märz':3,maerz:3,mai:5,juni:6,juli:7,oktober:10,dezember:12,jan:1,feb:2,mar:3,apr:4,jun:6,jul:7,aug:8,sep:9,oct:10,okt:10,nov:11,dec:12,dez:12};
+function fixEnc(s){if(/Ã|Â/.test(s)){try{return decodeURIComponent(escape(s))}catch(e){}}return s}
+function importTrack(text){
+  const rows=parseCSV(text.replace(/^﻿/,''));if(rows.length<2)throw new Error('leer');
+  const H=rows[0].map(h=>h.trim().toLowerCase()),col=n=>H.findIndex(h=>h.startsWith(n));
+  const c={loc:col('location'),date:col('date'),wing:col('wing'),dur:col('duration'),dist:col('max distance'),alt:col('max altitude'),track:col('track length')};
+  if(c.loc<0||c.date<0)throw new Error('Spalten „Location“ und „Date“ fehlen');
+  const ids=new Set(db.flights.map(f=>f.id));let n=0,skip=0,bad=0;
+  for(const r of rows.slice(1)){
+    const m=String(r[c.date]||'').trim().match(/^(\d{1,2})\.?\s+([^\s\d]+)\.?\s+(\d{4})(?:,?\s+(\d{1,2}):(\d{2}))?/);
+    const mo=m&&MON[m[2].toLowerCase()];if(!mo){bad++;continue}
+    const datum=m[3]+'-'+pad(mo)+'-'+pad(m[1]),start=m[4]!=null?pad(m[4])+':'+m[5]:'';
+    const gebiet=fixEnc(String(r[c.loc]||'').trim());
+    const id='trk-'+datum+'-'+start.replace(':','')+'-'+norm(gebiet);
+    if(ids.has(id)){skip++;continue}
+    const dp=c.dur>=0?String(r[c.dur]||'').split(':').map(Number):[];const dm=dp.length>=2&&!dp.some(isNaN)?dp[0]*60+dp[1]+Math.round((dp[2]||0)/60):null;
+    let schirm='';const w=String(r[c.wing]||'').trim();
+    if(w){const nw=norm(w);schirm=db.lists.schirm.find(s=>norm(s).includes(nw)||nw.includes(norm(s)))||w;if(!db.lists.schirm.includes(schirm))db.lists.schirm.push(schirm)}
+    const now=Date.now();
+    db.flights.push({id,datum,gebiet,startplatz:'',starthoehe:null,landeplatz:'',start,landung:start&&dm!=null?hhmm(toMin(start)+dm):'',dauer:dm,
+      flugart:'',entfernung:num(r[c.dist]),strecke:num(r[c.track]),maxhoehe:num(r[c.alt]),schirm,wetter:'',link:'',bemerkung:'',created:now,updated:now});
+    ids.add(id);n++;
+  }
+  persist();return {n,skip,bad};
+}
+$('#i-track').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{const r=importTrack(await f.text());toast(`${r.n} Flüge importiert`+(r.skip?`, ${r.skip} schon vorhanden`:'')+(r.bad?`, ${r.bad} unlesbar`:''));renderData()}
+  catch(err){toast('Import fehlgeschlagen: '+err.message)}});
+
+/* Listen, Info, Löschen */
+$('#b-lists').addEventListener('click',()=>{
+  for(const k of ['flugart','schirm'])db.lists[k]=[...new Set($('#l-'+k).value.split('\n').map(s=>s.trim()).filter(Boolean))];
+  persist(false);chips('flugart');chips('schirm');toast('Listen gespeichert');
+});
+twoStep($('#b-wipe'),'Wirklich ALLES löschen? Nochmal tippen',()=>{db={flights:[],lists:structuredClone(DEF_LISTS),lastBackup:null,changed:null,dirtySince:null};persist(false);resetForm(false);renderData();toast('Alle Daten gelöscht')});
+function renderData(){
+  const l=live();const yrs=[...new Set(l.map(f=>(f.datum||'').slice(0,4)))].sort().reverse();
+  const cur=$('#exp-year').value;$('#exp-year').innerHTML='<option value="">Alle Jahre</option>'+yrs.map(y=>`<option${y===cur?' selected':''}>${esc(y)}</option>`).join('');
+  const lb=db.lastBackup?new Date(db.lastBackup).toLocaleDateString('de-DE'):'noch nie';
+  $('#info').textContent=`${l.length} Flüge auf diesem Gerät gespeichert. Letztes Backup: ${lb}.`;
+  const stale=!!db.dirtySince&&Date.now()-db.dirtySince>14*864e5;
+  $('#bkwarn').hidden=!stale;$('#bkwarn').textContent='Seit über zwei Wochen kein Backup, aber neue Einträge. Bitte sichern – die Daten liegen nur auf diesem Gerät.';
+  $('#l-flugart').value=db.lists.flugart.join('\n');$('#l-schirm').value=db.lists.schirm.join('\n');
+}
+
+/* Start */
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+try{if('serviceWorker' in navigator&&location.protocol==='https:'&&window.top===window)navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
+resetForm(false);renderHeader();
+}
+</script>
+</body>
+</html>
